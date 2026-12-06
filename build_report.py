@@ -1,4 +1,4 @@
-"""Builds results/writeup.pdf (2-3 pages) from the files the notebook writes to results/."""
+# Builds results/writeup.pdf from the csv/png files the notebook writes.
 import json
 
 import pandas as pd

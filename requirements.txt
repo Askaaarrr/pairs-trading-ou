@@ -2,7 +2,6 @@ numpy
 pandas
 matplotlib
 statsmodels>=0.14
-yfinance>=0.2.50
+yfinance  # only needed if data/prices.csv is missing
 reportlab
 jupyter
-nbconvert
