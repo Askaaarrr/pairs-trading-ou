@@ -13,6 +13,7 @@ sel = pd.read_csv("results/selected_pairs.csv")
 bt = pd.read_csv("results/backtest_pairs.csv")
 sens = pd.read_csv("results/sensitivity.csv")
 port = S["port"]
+R = json.load(open("results/rolling.json"))
 
 st = getSampleStyleSheet()
 body = ParagraphStyle("b", parent=st["BodyText"], fontName="Times-Roman", fontSize=10, leading=13)
@@ -75,7 +76,9 @@ story = [
       "Benjamini-Hochberg (FDR) and use the Johansen trace test as a cross-check."),
     P(f"Out of {S['n_tested']} pairs, {S['n_raw']} have raw p below 5%, {S['n_fdr']} pass FDR, {S['n_bonf']} pass Bonferroni, "
       f"and {S['n_joh']} pass Johansen at 95%. Selection rule: {sel_rule}, half-life between 5 and 120 trading days, "
-      f"at most two pairs per sector, best eight by p-value."),
+      f"at most two pairs per sector, best eight by p-value. Under the null of no cointegration about {0.05*S['n_tested']:.0f} "
+      f"pairs would pass at 5% by chance, so {S['n_raw']} raw rejections is weak evidence, and no pair survives FDR. "
+      f"The best one, PEG/DTE, has FDR p = 0.050. The selected pairs should be read as the strongest candidates, not as proven cointegrated."),
     P("OU estimation. Spread s = log A - beta log B with beta from OLS in the formation period. The exact discretisation of "
       "dX = theta(mu - X)dt + sigma dW is an AR(1), X(t+1) = a + b X(t) + e, so theta = -ln(b)/dt, mu = a/(1-b), "
       "sigma^2 = Var(e) 2 theta/(1-b^2), half-life = ln 2/theta, with dt = 1/252. OLS on the AR(1) equals the conditional "
@@ -96,6 +99,13 @@ story = [
     Image("results/equity.png", width=16 * cm, height=5.3 * cm),
     P("Sharpe ratio of the equal-weight portfolio by entry threshold and cost per leg:", body),
     table(t3),
+    P("Result. The static rule loses money out of sample: Sharpe " + f"{port['sharpe']:.2f}" + ", only " + str(port["trades"]) +
+      " trades in three years. The charts show why. Spreads that looked stationary in 2018-2022 drift away after 2022 "
+      "(PEG/DTE reaches z = 12, APA/EOG falls to z = -7), so most trades end at the stop or stay open for months. "
+      "Lower entry thresholds and zero costs do not fix this, which points to the model, not to the parameters."),
+    P("Rolling check. Re-selecting pairs every 6 months on the previous 12 months (Gatev, Goetzmann and Rouwenhorst, 2006) gives "
+      f"a Sharpe of {R['all']['sharpe']:.2f} over 2019-2025 and {R['test']['sharpe']:.2f} over 2023-2025, with annual "
+      f"returns below 1%. Shorter windows help a little but do not create a clear edge in these liquid large caps."),
     P("5. Limitations", h),
     P("The universe is today's large caps, so it has survivorship bias. One fixed formation window ignores regime changes such "
       "as 2020 and the 2022 rate cycle; a rolling re-estimation would be more honest. The thresholds 2 / 0 / 3.5 are ad hoc. "

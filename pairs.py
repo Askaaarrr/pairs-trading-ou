@@ -21,7 +21,7 @@ SECTORS = {
     "Staples": ["KO", "PEP", "PG", "CL", "KMB", "GIS", "MDLZ", "HSY"],
     "Insurance": ["TRV", "CB", "ALL", "PGR", "AIG", "HIG"],
     "Railroads": ["UNP", "CSX", "NSC"],
-    "REITs": ["PLD", "O", "SPG", "PSA", "EQR", "AVB"],
+    "REITs": ["PLD", "O", "SPG", "PSA"],
     "Payments": ["V", "MA", "AXP"],
 }
 
@@ -170,8 +170,9 @@ def backtest_pair(pa, pb, beta, mu, sd, entry=2.0, exit=0.0, stop=3.5, cost_bp=1
     ra, rb = pa.pct_change().fillna(0), pb.pct_change().fillna(0)
     gross = 1 + abs(beta)
     pnl = pos * (ra - beta * rb) / gross
-    costs = pos.diff().abs().fillna(pos.abs()) * cost_bp / 1e4
-    ret = pnl - costs
+    trades = pos.diff().abs().fillna(pos.abs())
+    trades.iloc[-1] += abs(pos.iloc[-1])  # any open position is closed at the end of the window
+    ret = pnl - trades * cost_bp / 1e4
     return pd.DataFrame(dict(z=z, pos=pos, ret=ret))
 
 
@@ -189,3 +190,29 @@ def perf(ret):
     dd = (eq / eq.cummax() - 1).min()
     return dict(ann_ret=ann, ann_vol=vol, sharpe=ann / vol if vol > 0 else np.nan,
                 max_dd=dd, total_ret=eq.iloc[-1] - 1)
+
+
+def rolling_backtest(px, sectors, form_years=1, trade_months=6, start="2019-01-01", end="2025-12-31",
+                     max_pairs=10, p_max=0.05, hl_range=(2, 60), **kw):
+    """Gatev-style rolling scheme: re-select pairs on the last `form_years`, trade the next `trade_months`.
+
+    Every window uses only data available at its start. Returns (portfolio daily returns, log of windows).
+    """
+    logp = np.log(px)
+    rets, log = [], []
+    for t0 in pd.date_range(start, end, freq=f"{trade_months}MS"):
+        form = logp.loc[t0 - pd.DateOffset(years=form_years): t0 - pd.Timedelta(days=1)]
+        trade = px.loc[t0: t0 + pd.DateOffset(months=trade_months) - pd.Timedelta(days=1)]
+        if len(trade) < 20:
+            continue
+        sc = screen_pairs(form, sectors)
+        sc = sc[sc.p_eg < p_max].head(max_pairs)
+        rr = []
+        for r in sc.itertuples():
+            _, be = hedge_ratio(form[r.A], form[r.B])
+            ou = fit_ou_ar1(form[r.A] - be * form[r.B])
+            if hl_range[0] < ou["half_life_d"] < hl_range[1]:
+                rr.append(backtest_pair(trade[r.A], trade[r.B], be, ou["mu"], ou["sigma_eq"], **kw).ret)
+        log.append(dict(start=t0.date(), pairs=len(rr)))
+        rets.append(pd.concat(rr, axis=1).mean(axis=1) if rr else pd.Series(0.0, index=trade.index))
+    return pd.concat(rets), pd.DataFrame(log)

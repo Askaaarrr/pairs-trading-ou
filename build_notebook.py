@@ -11,7 +11,7 @@ md("""
 Author: Askar Shilderkhan. Task from Prof. Yerkin Kitapbayev (Khalifa University), December 2026.
 
 Steps:
-1. Daily adjusted close prices for 71 US large caps in 9 sectors, 2018 to 2025 (Yahoo Finance).
+1. Daily adjusted close prices for 69 US large caps in 9 sectors, 2018 to 2025 (Yahoo Finance).
 2. Formation period 2018-2022: Engle-Granger test on every within-sector pair, multiple-testing correction, Johansen as a cross-check.
 3. Fit an Ornstein-Uhlenbeck process to the spread of each selected pair (AR(1) exact discretisation, which equals the Gaussian MLE).
 4. Out-of-sample test 2023-2025 with a simple z-score rule and transaction costs. Parameters are frozen at the end of 2022.
@@ -34,7 +34,7 @@ pd.set_option("display.float_format", "{:.4f}".format)
 md("""
 ## 1. Data
 Adjusted close already includes dividends and splits. I only test pairs inside a sector: two banks or two utilities share the same
-economic drivers, so a long-run relation has a reason to exist. Across all 2,485 possible pairs, many would pass by chance.
+economic drivers, so a long-run relation has a reason to exist. Across all 2,346 possible pairs, many would pass by chance.
 Tickers with more than 1% missing days are dropped.
 """)
 
@@ -180,7 +180,24 @@ json.dump(dict(port=port_stats, fallback=bool(fallback), n_tested=int(len(screen
 """)
 
 md("""
-## 6. Limitations and next steps
+## 6. Robustness: rolling formation window
+One fixed 2018-2022 window is a strong assumption. Here pairs are re-selected every 6 months on the previous 12 months
+(the Gatev, Goetzmann and Rouwenhorst 2006 scheme), with the same trading rule. Selection uses raw p < 0.05, top 10 pairs,
+half-life 2 to 60 days. Each window only sees data available at its start.
+""")
+
+code("""
+roll, roll_log = P.rolling_backtest(px, sectors, entry=ENTRY, exit=EXIT, stop=STOP, cost_bp=COST_BP)
+roll_stats = P.perf(roll)
+roll_test = P.perf(roll.loc[TEST[0]:])
+print("Rolling 2019-2025:", {k: round(v, 4) for k, v in roll_stats.items()})
+print("Rolling 2023-2025:", {k: round(v, 4) for k, v in roll_test.items()})
+json.dump(dict(all=roll_stats, test=roll_test), open("results/rolling.json", "w"), indent=2, default=float)
+roll_log.T
+""")
+
+md("""
+## 7. Limitations and next steps
 - Survivorship bias: the universe is today's large caps, so firms that were delisted or merged before 2025 are missing.
 - One fixed formation window. Relations change (2020 shock, 2022 rate hikes for banks), so a rolling re-estimation is a natural extension.
 - Thresholds (2 / 0 / 3.5) are ad hoc. Step 2 is to replace them with optimal entry and exit boundaries from the optimal stopping
