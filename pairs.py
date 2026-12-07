@@ -1,4 +1,5 @@
 import os
+import warnings
 from itertools import combinations
 
 import numpy as np
@@ -48,11 +49,15 @@ def hedge_ratio(la, lb):
 
 def johansen_rank_ok(la, lb, level=1):
     # level: 0 = 90%, 1 = 95%, 2 = 99%. Trace test of r = 0.
-    j = coint_johansen(np.column_stack([la, lb]), det_order=0, k_ar_diff=1)
+    # For two very collinear prices the eigen solver returns tiny imaginary parts and statsmodels
+    # warns when it drops them. Only the real part is used anyway, so the warning is just noise.
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", np.exceptions.ComplexWarning)
+        j = coint_johansen(np.column_stack([la, lb]), det_order=0, k_ar_diff=1)
     return bool(j.lr1[0] > j.cvt[0, level])
 
 
-def screen_pairs(logp, sectors, alpha=0.05):
+def screen_pairs(logp, sectors, alpha=0.05, johansen=True):
     """Engle-Granger on every within-sector pair.
 
     EG depends on which leg is the dependent variable, so I run both orderings and keep the
@@ -71,7 +76,8 @@ def screen_pairs(logp, sectors, alpha=0.05):
     df = pd.DataFrame(rows)
     df["p_bonf"] = multipletests(df.p_eg, alpha=alpha, method="bonferroni")[1]
     df["p_fdr"] = multipletests(df.p_eg, alpha=alpha, method="fdr_bh")[1]
-    df["johansen_95"] = [johansen_rank_ok(logp[r.A], logp[r.B]) for r in df.itertuples()]
+    if johansen:
+        df["johansen_95"] = [johansen_rank_ok(logp[r.A], logp[r.B]) for r in df.itertuples()]
     return df.sort_values("p_eg").reset_index(drop=True)
 
 
@@ -177,7 +183,7 @@ def rolling_backtest(px, sectors, form_years=1, trade_months=6, start="2019-01-0
         trade = px.loc[t0: t0 + pd.DateOffset(months=trade_months) - pd.Timedelta(days=1)]
         if len(trade) < 20:
             continue
-        sc = screen_pairs(form, sectors)
+        sc = screen_pairs(form, sectors, johansen=False)  # rolling selection uses EG only
         sc = sc[sc.p_eg < p_max].head(max_pairs)
         rr = []
         for r in sc.itertuples():
