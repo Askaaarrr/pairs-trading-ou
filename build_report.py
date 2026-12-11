@@ -86,7 +86,7 @@ story = [
       "recovered 10.16, 0.499 and 0.300. The column L-L B is the Leung and Li (2015) ratio: hold $1 of A and short $B of B, "
       "with B chosen to maximise the OU likelihood."),
     P("Trading rule. z = (s - mu)/(sigma/sqrt(2 theta)), using formation parameters. Short the spread at z > 2, long at z < -2, "
-      "close at z = 0, stop at |z| > 3.5. The signal at the close is traded at the next close. Costs are 10 bp per leg per "
+      "close at z = 0, stop at |z| > 3.5. Positions are filled at the close on which the signal appears. Costs are 10 bp per leg per "
       "side. Returns are on gross exposure (1 + |beta|), equal capital per pair."),
     P("3. Selected pairs and OU parameters (formation 2018-2022)", h),
     table(t1),

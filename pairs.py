@@ -150,7 +150,8 @@ def signals(z, entry=2.0, exit=0.0, stop=3.5):
 def backtest_pair(pa, pb, beta, mu, sd, entry=2.0, exit=0.0, stop=3.5, cost_bp=10, lag=1):
     """Daily returns of one pair on gross exposure (1 + |beta|), mu and sd fixed from formation.
 
-    lag=1: signal at today's close is traded at tomorrow's close, so no look-ahead.
+    lag=1: the position from today's signal starts earning from today's close, i.e. it is filled at the
+    same close the signal was computed on. lag=2 waits one more day (fill at the next close).
     """
     z = (np.log(pa) - beta * np.log(pb) - mu) / sd
     pos = signals(z, entry, exit, stop).shift(lag).fillna(0)
@@ -194,3 +195,31 @@ def rolling_backtest(px, sectors, form_years=1, trade_months=6, start="2019-01-0
         log.append(dict(start=t0.date(), pairs=len(rr)))
         rets.append(pd.concat(rr, axis=1).mean(axis=1) if rr else pd.Series(0.0, index=trade.index))
     return pd.concat(rets), pd.DataFrame(log)
+
+
+def block_backtest(pa, pb, T, est_window, start, end, **kw):
+    """Finite-horizon version: split the test period into blocks of T trading days.
+
+    Before each block beta and the OU parameters are re-estimated on the previous `est_window` days,
+    then the z-score rule runs inside the block and anything open is closed on its last day.
+    Every block is one realization of the strategy.
+    """
+    la, lb = np.log(pa), np.log(pb)
+    days = pa.loc[start:end].index
+    rows, daily = [], []
+    for i in range(0, len(days) - T + 1, T):
+        blk = days[i:i + T]
+        loc = pa.index.get_loc(blk[0])
+        est = slice(loc - est_window, loc)
+        _, beta = hedge_ratio(la.iloc[est], lb.iloc[est])
+        ou = fit_ou_ar1(la.iloc[est] - beta * lb.iloc[est])
+        if np.isnan(ou["theta"]):  # no mean reversion in this window, sit out
+            r, n = pd.Series(0.0, index=blk), 0
+        else:
+            # start one day early so a signal at the last pre-block close can be filled there
+            d = backtest_pair(pa.iloc[loc - 1: loc + T], pb.iloc[loc - 1: loc + T], beta, ou["mu"], ou["sigma_eq"], **kw)
+            r, n = d.ret.iloc[1:], trade_stats(d.pos)[0]
+        rows.append(dict(start=blk[0].date(), ret=(1 + r).prod() - 1, trades=n,
+                         beta=beta, half_life_d=ou["half_life_d"]))
+        daily.append(r)
+    return pd.DataFrame(rows), pd.concat(daily)
