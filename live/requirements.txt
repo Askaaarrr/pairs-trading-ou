@@ -1,0 +1,5 @@
+numpy>=1.25
+pandas
+statsmodels>=0.14
+yfinance
+requests
