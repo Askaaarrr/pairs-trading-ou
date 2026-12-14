@@ -81,6 +81,7 @@ Kitapbayev and Leung optimal stopping papers.
 | `part2_finite_horizon.ipynb` | Finite horizon blocks and the threshold grid |
 | `results/` | CSV outputs, charts, `writeup.pdf` (Part 1) and `part2/part2_writeup.pdf` (Part 2) |
 | `data/prices.csv` | Price panel used for every number above |
+| `live/`, `.github/workflows/daily-signals.yml` | Daily signal job (see Live signals) |
 
 ## Run
 
@@ -91,6 +92,12 @@ pip install -r requirements.txt
 
 This executes both notebooks and rebuilds the two write-ups. Delete `data/prices.csv` to download fresh prices
 with yfinance (EQR and AVB had no Yahoo data at the time, so the panel has 69 of 71 tickers).
+
+## Live signals
+
+Every trading day a GitHub Actions job re-runs the Part 2 rule on fresh Yahoo prices (21-day blocks, 252-day
+estimation, z entry 2.0 / exit 0.5 / stop 3.5, within-sector pairs with EG p < 0.05 and half-life 2-60 days) and
+posts open, close and stop signals to Telegram at 07:30 Astana time. Code and setup: [`live/README.md`](live/README.md).
 
 ## Limitations
 
